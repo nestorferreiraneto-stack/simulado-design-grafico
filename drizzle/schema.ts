@@ -25,4 +25,34 @@ export const users = mysqlTable("users", {
 export type User = typeof users.$inferSelect;
 export type InsertUser = typeof users.$inferInsert;
 
-// TODO: Add your tables here
+/**
+ * Quiz results table - stores final results of each student's quiz attempt
+ */
+export const quizResults = mysqlTable("quiz_results", {
+  id: int("id").autoincrement().primaryKey(),
+  studentName: varchar("student_name", { length: 255 }).notNull(),
+  studentEmail: varchar("student_email", { length: 320 }).notNull(),
+  totalScore: int("total_score").notNull(), // 0-30
+  percentageScore: int("percentage_score").notNull(), // 0-100
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().onUpdateNow().notNull(),
+});
+
+export type QuizResult = typeof quizResults.$inferSelect;
+export type InsertQuizResult = typeof quizResults.$inferInsert;
+
+/**
+ * Student answers table - stores individual answers for each question
+ */
+export const studentAnswers = mysqlTable("student_answers", {
+  id: int("id").autoincrement().primaryKey(),
+  quizResultId: int("quiz_result_id").notNull().references(() => quizResults.id, { onDelete: "cascade" }),
+  questionId: int("question_id").notNull(),
+  studentAnswer: varchar("student_answer", { length: 1 }).notNull(), // a, b, c, d, e
+  correctAnswer: varchar("correct_answer", { length: 1 }).notNull(), // a, b, c, d, e
+  isCorrect: int("is_correct").notNull(), // 0 or 1 (boolean)
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export type StudentAnswer = typeof studentAnswers.$inferSelect;
+export type InsertStudentAnswer = typeof studentAnswers.$inferInsert;

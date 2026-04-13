@@ -1,6 +1,6 @@
-import { eq } from "drizzle-orm";
+import { eq, desc } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/mysql2";
-import { InsertUser, users } from "../drizzle/schema";
+import { InsertUser, users, quizResults, studentAnswers } from "../drizzle/schema";
 import { ENV } from './_core/env';
 
 let _db: ReturnType<typeof drizzle> | null = null;
@@ -89,4 +89,100 @@ export async function getUserByOpenId(openId: string) {
   return result.length > 0 ? result[0] : undefined;
 }
 
-// TODO: add feature queries here as your schema grows.
+export async function saveQuizResult(data: {
+  studentName: string;
+  studentEmail: string;
+  totalScore: number;
+  percentageScore: number;
+  answers: Array<{
+    questionId: number;
+    studentAnswer: string;
+    correctAnswer: string;
+    isCorrect: boolean;
+  }>;
+}) {
+  const db = await getDb();
+  if (!db) {
+    throw new Error("Database not available");
+  }
+
+  try {
+    // Insert quiz result
+    const insertResult = await db.insert(quizResults).values({
+      studentName: data.studentName,
+      studentEmail: data.studentEmail,
+      totalScore: data.totalScore,
+      percentageScore: data.percentageScore,
+    });
+
+    // Get the ID of the inserted result
+    const results = await db.select().from(quizResults).where(eq(quizResults.studentEmail, data.studentEmail)).orderBy(desc(quizResults.createdAt)).limit(1);
+    const quizResultId = results[0]?.id;
+
+    if (!quizResultId) {
+      throw new Error("Failed to retrieve inserted quiz result ID");
+    }
+
+    // Insert student answers
+    if (data.answers.length > 0) {
+      await db.insert(studentAnswers).values(
+        data.answers.map((answer) => ({
+          quizResultId,
+          questionId: answer.questionId,
+          studentAnswer: answer.studentAnswer,
+          correctAnswer: answer.correctAnswer,
+          isCorrect: answer.isCorrect ? 1 : 0,
+        }))
+      );
+    }
+
+    return { id: quizResultId, ...data };
+  } catch (error) {
+    console.error("[Database] Failed to save quiz result:", error);
+    throw error;
+  }
+}
+
+export async function getAllQuizResults() {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot get quiz results: database not available");
+    return [];
+  }
+
+  try {
+    const results = await db.select().from(quizResults).orderBy(desc(quizResults.createdAt));
+    return results;
+  } catch (error) {
+    console.error("[Database] Failed to get quiz results:", error);
+    throw error;
+  }
+}
+
+export async function getQuizResultById(id: number) {
+  const db = await getDb();
+  if (!db) {
+    console.warn("[Database] Cannot get quiz result: database not available");
+    return null;
+  }
+
+  try {
+    const result = await db
+      .select()
+      .from(quizResults)
+      .where(eq(quizResults.id, id))
+      .limit(1);
+
+    if (result.length === 0) return null;
+
+    const answers = await db
+      .select()
+      .from(studentAnswers)
+      .where(eq(studentAnswers.quizResultId, id));
+
+    return { ...result[0], answers };
+  } catch (error) {
+    console.error("[Database] Failed to get quiz result:", error);
+    throw error;
+  }
+}
